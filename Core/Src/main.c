@@ -75,6 +75,8 @@ int serial_forward(dma_uart_t * in, dma_uart_t * out)
  */
 int handle_dartt(void)
 {
+	m_uart_drain_cobs_decode(&m_huart2);
+
 	int rc = 0;
 	if(m_huart2.rx_decoded.length != 0)
 	{
