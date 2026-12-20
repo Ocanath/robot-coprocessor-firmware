@@ -19,7 +19,8 @@ controller_regmap_t gl_dp = {
 		.fds = {},	//defaults handled elsewhere
 		.led_state = 1,
 		.load_action = 0,
-		.action_register = 0
+		.action_register = 0,
+		.wifi_passthrough_en = 1
 };
 
 dartt_mem_t gl_dp_alias = {.buf = (unsigned char *)(&gl_dp), .size = sizeof(gl_dp)};

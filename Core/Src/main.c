@@ -75,7 +75,31 @@ int serial_forward(dma_uart_t * in, dma_uart_t * out)
  */
 int handle_dartt(void)
 {
-	m_uart_drain_cobs_decode(&m_huart2);
+	/*
+	 * Important:
+	 * We need to create 'backpressure' here.
+	 * Dashboard drops in TCP are occurring, and the suspicion is the following:
+	 * 1. Dashboard sends the write over TCP
+	 * 2. ESP32 does a byte-for-byte forward as the message is received with no parsing. (This may reduce latency possibly why the bug only occurs over TCP)
+	 * 3. m_huart2 FIFO buffer fills with the write. Main loop pass drains and decodes it, sees a valid dartt message destined to route over UART1, and triggers the DMA
+	 * 4. While m_huart1 is still busy dispatching that write request, m_huart2 gets a full read request (they're shorter!). The parser sees the address is
+	 * 		in the routing table for uart1, and dispatches it over the wire. THIS WHERE THE BUG HAPPENS: DMA is mid-write, and the second call clobbers it and causes corruption.
+	 *
+	 * Simplest solution: keep pending messages in the UART2 FIFO before routing them. This simple, and aggressive - it creates more backpressure than is necessary.
+	 * 	Problems with this approach:
+	 * 		1. this gates on uart1 and uart3 being finished with their transmissions before sending. If our incoming message was meant to be routed on uart1
+	 * 		and uart3 is busy, we await uart3 despite there being zero issue with routing out both simultaneously since they operate on separate DMA channels
+	 *
+	 * 	Fundamentally, this problem comes from the fact that there is *one* FIFO buffer for all 3 sections of the routing table: 'us', uart1 and uart2.
+	 * 	The only valid solution to this problem is to break out separate ring /FIFO buffers for each interface, so that outgoing messages are dispatched
+	 * 	in the correct order.
+	 *
+	 *
+	 */
+	if(m_uart_bytes_to_send(&m_huart1) == 0 && m_uart_bytes_to_send(&m_huart3) == 0)
+	{
+		m_uart_drain_cobs_decode(&m_huart2);
+	}
 
 	int rc = 0;
 	if(m_huart2.rx_decoded.length != 0)
@@ -122,13 +146,17 @@ int handle_dartt(void)
 		}
 		m_huart2.rx_decoded.length = 0;	//erase message after handling
 	}
+
+
 	//handle other direction - pass from 1/3 to 2
 	if(gl_dp.wifi_passthrough_en != 0)
 	{
+		m_uart_drain_cobs_decode(&m_huart1);
 		if(m_huart1.rx_decoded.length != 0)
 		{
 			serial_forward(&m_huart1, &m_huart2);
 		}
+		m_uart_drain_cobs_decode(&m_huart3);
 		if(m_huart3.rx_decoded.length != 0)
 		{
 			serial_forward(&m_huart3, &m_huart2);
