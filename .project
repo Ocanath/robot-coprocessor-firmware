@@ -33,7 +33,7 @@
 		<link>
 			<name>Core/Src/C-COBS</name>
 			<type>2</type>
-			<locationURI>PROJECT_LOC/external/stm32-dma-cobs-uart/byte-stuffing/C-COBS</locationURI>
+			<locationURI>PROJECT_LOC/external/stm32-dma-cobs-uart/external/byte-stuffing/C-COBS</locationURI>
 		</link>
 		<link>
 			<name>Core/Src/dartt</name>
